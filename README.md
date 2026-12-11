@@ -19,6 +19,62 @@ The full plan is in [docs/plan.md](docs/plan.md).
 | 6. Hardening | Done: offline and live-agent evaluation targets met, clean clone checked |
 | 7. Generalise | Done: a second field (technical writing) and candidate (Kenya) run on the same code, config only |
 
+## Showcase
+
+The app running locally with the fictional example candidate, rules only and no API keys: no
+LLM calls, no Firecrawl credits. The roles are real postings that the run found on the free
+Ashby board. Finding recruiters needs Firecrawl, so the recruiters on that page are sample data
+added for the demo.
+
+### 1. Find roles, review them, shortlist
+
+Start a run from the **Run** page. Each role is checked: is the page live, is the candidate's
+country eligible, how good is the fit. Roles that fail the checks are listed with the reason.
+Shortlisting is a person's decision on the **Opportunities** page.
+
+![Starting a rules-only run, reading its summary, then shortlisting a role](docs/images/showcase/1-find-and-shortlist.gif)
+
+Every role carries the quotes from the job page that its eligibility, channel and shift calls
+rest on:
+
+![Opportunity details with evidence quotes and their source URL](docs/images/showcase/opportunity-evidence.jpg)
+
+### 2. Build documents, check them, approve
+
+**Build documents for shortlisted roles** writes a tailored CV and cover letter from the fact
+registry; with rules only, as here, facts are copied word for word. The **Documents** page shows the analysis, the
+change log and both files. Approving records your decision; it sends nothing.
+
+![Building documents for the shortlisted role and approving them](docs/images/showcase/2-build-and-approve-documents.gif)
+
+![A document package after approval](docs/images/showcase/documents.jpg)
+
+### 3. Check recruiters, send the draft yourself
+
+The **Recruiters** page shows the public checks for each lead: is the person real, is the
+organisation real, does it charge candidates, any scam signals. A lead that asks for a fee is
+rejected. Drafts are built only from the candidate file and the fact registry. You copy one, send it yourself, then
+record "contacted".
+
+![Recruiter checks, a template draft, and recording "contacted"](docs/images/showcase/3-recruiter-checks-and-draft.gif)
+
+### 4. Track every run, check the setup
+
+| Run log | Setup |
+|---|---|
+| ![Run log with counts, credits and problems per run](docs/images/showcase/run-log.jpg) | ![Setup checks for config, fact registry, keys and LibreOffice](docs/images/showcase/setup.jpg) |
+
+The **Run log** keeps every run with its counts, tokens, credits and problems. **Setup** checks
+the config files, the fact registry, which keys are set (never their values) and LibreOffice.
+
+### Light and dark
+
+The app follows the system theme. You can switch it from the menu at the top right.
+
+| Light | Dark |
+|---|---|
+| ![Opportunities page, light theme](docs/images/showcase/opportunities.jpg) | ![Opportunities page, dark theme](docs/images/showcase/opportunities-dark.jpg) |
+
 ## Quick start (from a clean clone)
 
 ```bash
