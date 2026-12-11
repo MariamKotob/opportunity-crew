@@ -45,8 +45,8 @@ exclude_flags: [sales, commission, candidate_pays_fee]
 shifts: { tolerance: any, record_only: true }
 
 sources:
-  ats: [greenhouse, lever, ashby, workable, teamtailor]
-  boards: ["remote-rocketship", "remotive", "built-in", "wellfound", "remote-ok"]
+  ats: [greenhouse, lever, ashby, workable]
+  boards: ["remotive", "remote-ok"]
   forbidden_for_roles: [linkedin, indeed, glassdoor]
   # Company boards read for free on every run (public ATS APIs, no key needed).
   # Add the remote-friendly employers you want to watch. ats must be listed in sources.ats.
