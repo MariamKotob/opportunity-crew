@@ -1,0 +1,49 @@
+# Opportunity Crew theme. Palette: #cb997e #ddbea9 #ffe8d6 #b7b7a4 #a5a58d #6b705c
+# Both themes are defined, so the app's menu (top right, Settings) offers Light and Dark;
+# "Use system setting" follows the computer. Shades not in the palette: light mode uses
+# #33362b (text) and #f3d3bd (inputs, between #ffe8d6 and #ddbea9); dark mode uses warm
+# espresso browns (#17130f to #3d332d) so the terracotta and cream read clearly.
+
+[theme]
+baseRadius = "0.6rem"
+buttonRadius = "0.6rem"
+showSidebarBorder = true
+# Bundled with Streamlit: a warm serif for headings, no font download.
+headingFont = "serif"
+
+[theme.light]
+primaryColor = "#cb997e"
+backgroundColor = "#ffe8d6"
+secondaryBackgroundColor = "#f3d3bd"
+textColor = "#33362b"
+linkColor = "#6b705c"
+borderColor = "#b7b7a4"
+dataframeBorderColor = "#ddbea9"
+dataframeHeaderBackgroundColor = "#ddbea9"
+codeBackgroundColor = "#f3d3bd"
+chartCategoricalColors = ["#cb997e", "#6b705c", "#a5a58d", "#ddbea9", "#b7b7a4"]
+
+[theme.light.sidebar]
+backgroundColor = "#ddbea9"
+secondaryBackgroundColor = "#ffe8d6"
+textColor = "#33362b"
+borderColor = "#cb997e"
+
+[theme.dark]
+# Warm espresso, not olive: it sits under terracotta and cream without a green cast.
+primaryColor = "#cb997e"
+backgroundColor = "#1f1a17"
+secondaryBackgroundColor = "#2b2420"
+textColor = "#ffe8d6"
+linkColor = "#ddbea9"
+borderColor = "#3d332d"
+dataframeBorderColor = "#3d332d"
+dataframeHeaderBackgroundColor = "#332a25"
+codeBackgroundColor = "#2b2420"
+chartCategoricalColors = ["#cb997e", "#ddbea9", "#a5a58d", "#b7b7a4", "#ffe8d6"]
+
+[theme.dark.sidebar]
+backgroundColor = "#17130f"
+secondaryBackgroundColor = "#2b2420"
+textColor = "#ffe8d6"
+borderColor = "#3d332d"

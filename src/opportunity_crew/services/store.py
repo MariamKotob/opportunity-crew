@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -89,6 +90,17 @@ CREATE TABLE IF NOT EXISTS runs (
     started_at TEXT NOT NULL,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sheet_rows (
+    id INTEGER PRIMARY KEY,
+    workbook TEXT NOT NULL,
+    sheet TEXT NOT NULL,
+    row_no INTEGER NOT NULL,
+    kind TEXT,
+    record_id INTEGER,
+    data TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    UNIQUE (workbook, sheet, row_no)
+);
 """
 
 
@@ -105,6 +117,17 @@ class StoredPosting(BaseModel):
 class StoredRecruiter(BaseModel):
     id: int
     lead: RecruiterLead
+
+
+class SheetRow(BaseModel):
+    """One row of an imported spreadsheet, kept as it was: column name to cell text."""
+
+    workbook: str
+    sheet: str
+    row_no: int
+    kind: str | None = None
+    record_id: int | None = None
+    data: dict[str, str]
 
 
 def _now() -> str:
@@ -449,3 +472,53 @@ class Store:
     def list_runs(self) -> list[RunReport]:
         rows = self._conn.execute("SELECT data FROM runs ORDER BY started_at").fetchall()
         return [RunReport.model_validate_json(r["data"]) for r in rows]
+
+    # Imported spreadsheet rows ------------------------------------------------
+
+    def replace_sheet_rows(self, workbook: str, rows: list[SheetRow]) -> None:
+        """Keep every row of a workbook, replacing what an earlier import of it stored."""
+        with self.transaction():
+            self._conn.execute("DELETE FROM sheet_rows WHERE workbook = ?", (workbook,))
+            self._conn.executemany(
+                "INSERT INTO sheet_rows (workbook, sheet, row_no, kind, record_id, data, "
+                "imported_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        workbook,
+                        r.sheet,
+                        r.row_no,
+                        r.kind,
+                        r.record_id,
+                        json.dumps(r.data, ensure_ascii=False),
+                        _now(),
+                    )
+                    for r in rows
+                ],
+            )
+
+    @staticmethod
+    def _row_to_sheet(r: sqlite3.Row) -> SheetRow:
+        return SheetRow(
+            workbook=r["workbook"],
+            sheet=r["sheet"],
+            row_no=r["row_no"],
+            kind=r["kind"],
+            record_id=r["record_id"],
+            data=json.loads(r["data"]),
+        )
+
+    def list_sheet_rows(self, sheet: str | None = None) -> list[SheetRow]:
+        sql, args = "SELECT * FROM sheet_rows", []
+        if sheet is not None:
+            sql += " WHERE sheet = ?"
+            args.append(sheet)
+        rows = self._conn.execute(sql + " ORDER BY workbook, id", args).fetchall()
+        return [self._row_to_sheet(r) for r in rows]
+
+    def sheet_row_for(self, kind: str, record_id: int) -> SheetRow | None:
+        """The spreadsheet row a posting or recruiter was imported from, if any."""
+        row = self._conn.execute(
+            "SELECT * FROM sheet_rows WHERE kind = ? AND record_id = ? ORDER BY id DESC",
+            (kind, record_id),
+        ).fetchone()
+        return self._row_to_sheet(row) if row else None

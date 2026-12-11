@@ -133,3 +133,11 @@ def run_rows(store: Store) -> list[Row]:
             }
         )
     return rows
+
+
+def sheet_tables(store: Store) -> dict[str, list[Row]]:
+    """Every imported spreadsheet row, by sheet, with its columns as they were."""
+    tables: dict[str, list[Row]] = {}
+    for r in store.list_sheet_rows():
+        tables.setdefault(r.sheet, []).append({"row": r.row_no, **r.data})
+    return tables

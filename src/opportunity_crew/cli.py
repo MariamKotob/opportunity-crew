@@ -1,5 +1,5 @@
 """Command line. Runs: `discover`, `documents`, `daily`. Your decisions: `shortlist`, `mark`,
-`recruiter`. Views: `list`, `recruiters`, `export`, `ui`."""
+`recruiter`. Views: `list`, `recruiters`, `export`, `ui`. Data in: `import-excel`."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from opportunity_crew.controllers.run_controller import (
     RunOutcome,
     RunPaths,
     export_excel,
+    import_excel,
     run_daily,
     run_discovery,
     run_documents,
@@ -208,6 +209,17 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import_excel(args: argparse.Namespace) -> int:
+    """Import the hand-kept tracker workbook (roles, recruiters, run log, every sheet)."""
+    try:
+        result = import_excel(_paths(args), args.workbook)
+    except (OSError, RunLocked) as exc:
+        print(f"Import failed: {exc}")
+        return 1
+    print(result.summary())
+    return 0
+
+
 def cmd_daily(args: argparse.Namespace) -> int:
     """For cron: find roles and recruiters, refresh the Excel file, print a short summary."""
     try:
@@ -237,7 +249,8 @@ def cmd_ui(args: argparse.Namespace) -> int:
         "--server.address", args.address, "--server.port", str(args.port),
         "--browser.gatherUsageStats", "false",
     ]  # fmt: skip
-    return subprocess.call(cmd, env=env)
+    # From the project root, so Streamlit reads .streamlit/config.toml (the theme).
+    return subprocess.call(cmd, env=env, cwd=ROOT)
 
 
 def cmd_documents(args: argparse.Namespace) -> int:
@@ -290,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
         ("mark", cmd_mark, "record your progress on roles: approved, applied, interview..."),
         ("recruiter", cmd_recruiter, "record your decision on recruiters: contacted, rejected"),
         ("export", cmd_export, "write the read-only Excel copy of the store"),
+        ("import-excel", cmd_import_excel, "import the hand-kept tracker workbook into the store"),
         ("daily", cmd_daily, "scheduled run: discover, then export (for cron)"),
         ("ui", cmd_ui, "open the app in your browser (this computer only)"),
     ):
@@ -319,6 +333,10 @@ def main(argv: list[str] | None = None) -> int:
         if name == "recruiter":
             p.add_argument("status", choices=list(RECRUITER_MOVES))
             p.add_argument("ids", type=int, nargs="+", help="recruiter ids from `recruiters`")
+        if name == "import-excel":
+            p.add_argument(
+                "workbook", nargs="?", help="workbook (default data/Opportunity_Tracker.xlsx)"
+            )
         if name == "ui":
             p.add_argument("--port", type=int, default=8501)
             p.add_argument(

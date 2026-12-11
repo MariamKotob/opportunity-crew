@@ -19,6 +19,7 @@ from opportunity_crew.controllers.run_controller import (
     UI_ENV,
     RunPaths,
     export_excel,
+    import_excel,
     load_dotenv,
     run_discovery,
     run_documents,
@@ -41,6 +42,7 @@ from opportunity_crew.services.config_loader import (
 from opportunity_crew.services.llm_factory import missing_llm_keys
 from opportunity_crew.services.store import GuardrailError, Store
 from opportunity_crew.tools.page_count import find_soffice
+from opportunity_crew.ui import theme
 from opportunity_crew.utils.run_lock import RunLocked
 
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|~$:])")
@@ -107,9 +109,12 @@ POSTING_COLUMNS = [
 
 
 def opportunities_page() -> None:
-    st.title("Opportunities")
-    st.caption("Live roles only, best first. Shortlisting is your decision: it is the gate "
-               "before any document is built.")  # fmt: skip
+    theme.hero(
+        "Opportunities",
+        "Live roles only, best first. Shortlisting is your decision: it is the gate before any "
+        "document is built.",
+        "opportunities",
+    )
     _show_flash()
     paths = ui_paths()
     _require_store(paths)
@@ -119,6 +124,14 @@ def opportunities_page() -> None:
         if not rows:
             st.info("No live roles in the store yet.")
             return
+        theme.stats(
+            [
+                ("Live roles", len(rows)),
+                ("Egypt eligible", sum(r["eligibility"] == "eligible" for r in rows)),
+                ("Shortlisted", sum(r["status"] == "shortlisted" for r in rows)),
+                ("Applied", sum(r["status"] in ("applied", "interview", "offer") for r in rows)),
+            ]
+        )
         statuses = sorted({r["status"] for r in rows})
         wanted = st.multiselect("Show status", statuses, key="posting_filter")
         shown = [r for r in rows if not wanted or r["status"] in wanted]
@@ -143,7 +156,7 @@ def opportunities_page() -> None:
             format_func=lambda t: f"{POSTING_MOVES[t].label} ({t})",
             key="posting_target",
         )
-        if st.button("Apply", key="move_postings", disabled=not picked):
+        if st.button("Apply", key="move_postings", type="primary", disabled=not picked):
             _apply_moves(picked, target, False, StatusController(store, _approvals(profile)))
 
         st.subheader("Details")
@@ -179,6 +192,20 @@ def _posting_details(store: Store, pid: int | None) -> None:
             [{"field": e.field, "quote": e.quote, "url": str(e.url)} for e in p.evidence],
             hide_index=True,
         )
+    _sheet_details(store, "posting", stored.id)
+
+
+def _sheet_details(store: Store, kind: str, record_id: int) -> None:
+    """The spreadsheet row a record was imported from, every column of it."""
+    row = store.sheet_row_for(kind, record_id)
+    if row is None:
+        return
+    st.markdown(f"From the spreadsheet ({esc(row.sheet)}, row {row.row_no}):")
+    st.dataframe(
+        [{"column": k, "value": v} for k, v in row.data.items()],
+        hide_index=True,
+        column_config={"value": st.column_config.TextColumn(width="large")},
+    )
 
 
 # Recruiters ---------------------------------------------------------------------------------
@@ -190,9 +217,11 @@ RECRUITER_COLUMNS = [
 
 
 def recruiters_page() -> None:
-    st.title("Recruiters")
-    st.caption("Drafts are for you to edit and send yourself. The app never sends, connects "
-               "or follows.")  # fmt: skip
+    theme.hero(
+        "Recruiters",
+        "Drafts are for you to edit and send yourself. The app never sends, connects or follows.",
+        "recruiters",
+    )
     _show_flash()
     paths = ui_paths()
     _require_store(paths)
@@ -202,6 +231,14 @@ def recruiters_page() -> None:
         if not rows:
             st.info("No recruiters stored yet.")
             return
+        theme.stats(
+            [
+                ("Recruiters", len(rows)),
+                ("To check", sum(r["status"] == "new" for r in rows)),
+                ("Checked", sum(r["status"] == "checked" for r in rows)),
+                ("Contacted", sum(r["status"] == "contacted" for r in rows)),
+            ]
+        )
         st.dataframe(
             rows,
             column_order=RECRUITER_COLUMNS,
@@ -217,12 +254,15 @@ def recruiters_page() -> None:
             format_func=lambda t: f"{RECRUITER_MOVES[t].label} ({t})",
             key="recruiter_target",
         )
-        if st.button("Apply", key="move_recruiters", disabled=not picked):
+        if st.button("Apply", key="move_recruiters", type="primary", disabled=not picked):
             _apply_moves(picked, target, True, StatusController(store, _approvals(profile)))
 
         st.subheader("Drafts")
         for row in rows:
             drafts = store.list_outreach_drafts(row["id"])
+            sheet = store.sheet_row_for("recruiter", row["id"])
+            if sheet is not None:
+                _sheet_drafts(labels[row["id"]], sheet.data)
             if not drafts:
                 continue
             with st.expander(esc(labels[row["id"]])):
@@ -235,13 +275,77 @@ def recruiters_page() -> None:
                     st.code(d.message, language=None, wrap_lines=True)
 
 
+SHEET_DRAFT_COLUMNS = (
+    "Connection Note Draft (≤300 chars)",
+    "Follow-up Message Draft",
+    "Suggested Attachments / Profile Links",
+    "Draft File",
+)
+
+
+def _sheet_drafts(label: str, data: Mapping[str, str]) -> None:
+    present = [c for c in SHEET_DRAFT_COLUMNS if data.get(c)]
+    if not present:
+        return
+    with st.expander(esc(f"{label}: drafts from the spreadsheet")):
+        for column in present:
+            st.markdown(esc(column) + ":")
+            st.code(data[column], language=None, wrap_lines=True)
+
+
+# Spreadsheet --------------------------------------------------------------------------------
+
+
+def spreadsheet_page() -> None:
+    theme.hero(
+        "Spreadsheet",
+        "Every row of the hand-kept tracker workbook, as it was imported. Roles, recruiters and "
+        "the run log also appear on their own pages. Importing again updates the same records "
+        "and keeps the decisions you made here.",
+        "spreadsheet",
+    )
+    _show_flash()
+    paths = ui_paths()
+    workbook = paths.tracker
+    if st.button(
+        f"Import {workbook.name} again", key="import_excel", disabled=not workbook.is_file()
+    ):
+        try:
+            result = import_excel(paths, workbook)
+        except (OSError, RunLocked) as exc:
+            st.error(f"Import failed: {exc}")
+        else:
+            _flash(result.summary())
+            st.rerun()
+    if not workbook.is_file():
+        st.caption(esc(f"No workbook at {workbook}"))
+    _require_store(paths)
+    with Store(paths.db) as store:
+        tables = views.sheet_tables(store)
+    if not tables:
+        st.info("Nothing imported yet. Use the button above, or `opportunity-crew import-excel`.")
+        return
+    tabs = st.tabs([f"{name} ({len(rows)})" for name, rows in tables.items()])
+    for tab, (name, rows) in zip(tabs, tables.items(), strict=True):
+        with tab:
+            query = st.text_input("Filter", key=f"sheet_filter_{name}", placeholder="Any text")
+            shown = [
+                r for r in rows
+                if not query or query.lower() in " ".join(map(str, r.values())).lower()
+            ]  # fmt: skip
+            st.dataframe(shown, hide_index=True)
+
+
 # Documents ----------------------------------------------------------------------------------
 
 
 def documents_page() -> None:
-    st.title("Documents")
-    st.caption("Check every line against your master CV before you send anything. Approving "
-               "records your decision; it sends nothing.")  # fmt: skip
+    theme.hero(
+        "Documents",
+        "Check every line against your master CV before you send anything. Approving records "
+        "your decision; it sends nothing.",
+        "documents",
+    )
     _show_flash()
     paths = ui_paths()
     _require_store(paths)
@@ -271,7 +375,7 @@ def documents_page() -> None:
                     st.markdown("What changed and why:")
                     st.markdown("\n".join(f"- {esc(c)}" for c in pkg.change_log))
                 if sp.workflow_status == "documents_ready" and st.button(
-                    "I checked them: approve", key=f"approve-{sp.id}"
+                    "I checked them: approve", key=f"approve-{sp.id}", type="primary"
                 ):
                     _apply_moves([sp.id], "documents_approved", False, controller)
 
@@ -293,8 +397,7 @@ def _download(col, path: Path | None, label: str, key: str) -> None:
 def run_page() -> None:
     from opportunity_crew.cli import summary
 
-    st.title("Run")
-    st.caption("Runs one at a time. A scheduled daily run uses the same lock.")
+    theme.hero("Run", "Runs one at a time. A scheduled daily run uses the same lock.", "run")
     paths = ui_paths()
     rules_only = st.toggle("Rules only (no LLM calls)", key="rules_only")
     skip_recruiters = st.toggle("Roles only, no recruiter search", key="skip_recruiters")
@@ -339,8 +442,7 @@ def run_page() -> None:
 
 
 def setup_page() -> None:
-    st.title("Setup")
-    st.caption("Edit the files in `config/`; this page only checks them.")
+    theme.hero("Setup", "Edit the files in `config/`; this page only checks them.", "setup")
     load_dotenv(ROOT / ".env")
     paths = ui_paths().with_examples()
     rows: list[dict[str, str]] = []
@@ -394,7 +496,7 @@ def setup_page() -> None:
 
 
 def run_log_page() -> None:
-    st.title("Run log")
+    theme.hero("Run log", "Every run, newest first: what it found and what went wrong.", "run_log")
     paths = ui_paths()
     _require_store(paths)
     with Store(paths.db) as store:
@@ -402,6 +504,14 @@ def run_log_page() -> None:
         if not rows:
             st.info("No runs yet.")
             return
+        theme.stats(
+            [
+                ("Runs", len(rows)),
+                ("Roles listed", sum(r["listed"] for r in rows)),
+                ("Recruiters", sum(r["recruiters"] for r in rows)),
+                ("Problems noted", sum(r["problems"] for r in rows)),
+            ]
+        )
         st.dataframe(rows, hide_index=True)
         runs = {r.run_id: r for r in store.list_runs()}
     run_id = st.selectbox("Run", [r["run_id"] for r in rows], key="run_detail")
@@ -416,5 +526,6 @@ def run_log_page() -> None:
 
 
 def sidebar(paths: RunPaths) -> None:
+    st.sidebar.caption("Light or dark: open the menu at the top right, then Settings.")
     st.sidebar.caption(f"Store: {paths.db}")
     st.sidebar.caption("The app prepares. You shortlist, approve, apply and send.")

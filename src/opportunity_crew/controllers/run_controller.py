@@ -30,6 +30,7 @@ from opportunity_crew.services.config_loader import (
 )
 from opportunity_crew.services.discovery import DiscoveryResult, DiscoveryService, DiscoveryTools
 from opportunity_crew.services.exporter import export_workbook
+from opportunity_crew.services.importer import ImportResult, import_tracker
 from opportunity_crew.services.llm_factory import TokenMeter, missing_llm_keys
 from opportunity_crew.services.recruiters import RecruiterResult, RecruiterService, RecruiterTools
 from opportunity_crew.services.store import Store
@@ -101,6 +102,11 @@ class RunPaths:
     @property
     def workbook(self) -> Path:
         return self.exports / "opportunity_crew.xlsx"
+
+    @property
+    def tracker(self) -> Path:
+        """The hand-kept tracker workbook that `import-excel` reads by default."""
+        return self.db.with_name("Opportunity_Tracker.xlsx")
 
     def with_examples(self) -> RunPaths:
         """Fall back to the example config files when the real ones do not exist."""
@@ -334,6 +340,16 @@ def export_excel(paths: RunPaths) -> Path:
     profile = load_search_profile(paths.profile)
     with Store(paths.db) as store:
         return export_workbook(store, paths.workbook, profile)
+
+
+def import_excel(paths: RunPaths, workbook: Path | None = None) -> ImportResult:
+    """Import the hand-kept tracker workbook into the store. Holds the run lock."""
+    workbook = Path(workbook) if workbook else paths.tracker
+    if not workbook.is_file():
+        raise FileNotFoundError(f"no workbook at {workbook}")
+    paths.db.parent.mkdir(parents=True, exist_ok=True)
+    with RunLock(paths.lock), Store(paths.db) as store:
+        return import_tracker(store, workbook)
 
 
 @dataclass
